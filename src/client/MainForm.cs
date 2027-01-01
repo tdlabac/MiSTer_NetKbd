@@ -1,6 +1,8 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -22,15 +24,20 @@ namespace NetKbd
         readonly Timer focusTimer = new Timer { Interval = 200 };
         readonly KeyCapture capture;
 
-        // After a lost connection: wait 2 s, then 3 s and so on, at most 10 s between attempts.
-        const int FirstDelay = 2, MaxDelay = 10;
+        // After a lost connection: every 300 ms for 15 s, then every second for a minute.
+        const int FastSeconds = 15, FastPeriod = 300;
+        const int SlowSeconds = 60, SlowPeriod = 1000;
         readonly Timer reconnectTimer = new Timer();
+        readonly Stopwatch lost = new Stopwatch();    // runs from the loss until the next success
+        readonly Stopwatch attempt = new Stopwatch(); // runs from the start of the last attempt
 
         Link link;
         Settings target;     // what the last click on Connect asked for
         string note;
         bool established;    // target has already worked, so its loss is probably temporary
-        int delay;
+        bool waiting;        // between two attempts
+        IPEndPoint address;  // where the MiSTer was last reached
+        string reason;       // why the connection was lost
         bool ready;
         bool hotkey;
 
@@ -53,7 +60,7 @@ namespace NetKbd
             userBox.Text = settings.User;
             portBox.Text = settings.Port;
             button.Click += delegate { if (Busy) Disconnect(); else Connect(); };
-            reconnectTimer.Tick += delegate { reconnectTimer.Stop(); OpenLink(); };
+            reconnectTimer.Tick += delegate { TryAgain(); };
 
             capture = new KeyCapture(
                 delegate(ushort code, bool down) { if (link != null) link.SendKey(code, down); },
@@ -72,7 +79,7 @@ namespace NetKbd
         }
 
         /// <summary>Connected, connecting, or waiting for the next attempt.</summary>
-        bool Busy { get { return link != null || reconnectTimer.Enabled; } }
+        bool Busy { get { return link != null || waiting; } }
 
         void Connect()
         {
@@ -88,19 +95,20 @@ namespace NetKbd
 
             target = settings;
             established = false;
-            delay = FirstDelay;
-            OpenLink();
+            address = null;
+            lost.Reset();
+            OpenLink(false);
         }
 
-        void OpenLink()
+        void OpenLink(bool quick)
         {
             var l = new Link();
-            l.Ready += delegate { OnUi(l, delegate { ready = established = true; delay = FirstDelay; UpdateCapture(); }); };
+            l.Ready += delegate { OnUi(l, delegate { ready = established = true; lost.Reset(); attempt.Reset(); UpdateCapture(); }); };
             l.Latency += delegate(double ms) { OnUi(l, delegate { info.Text = "Odezva sítě: " + ms.ToString("0.0") + " ms\n" + note; }); };
             l.Closed += delegate(string error) { OnUi(l, delegate { Drop(error); }); };
 
             AllowSetForegroundWindow(-1); // lets the password dialog come to the front
-            try { l.Open(target); }
+            try { l.Open(target, quick); }
             catch (Win32Exception e)
             {
                 info.Text = "Nelze spustit ssh.exe: " + e.Message;
@@ -123,22 +131,70 @@ namespace NetKbd
         {
             capture.Stop();
             bool retry = error != null && established && !link.Rejected;
+            if (link != null && link.Address != null) address = link.Address;
             link = null;
-            ready = false;
-            info.Text = error ?? "";
+            ready = waiting = false;
+
+            if (retry && !lost.IsRunning)
+            {
+                lost.Restart();
+                reason = error;
+            }
+            if (retry && lost.Elapsed.TotalSeconds >= FastSeconds + SlowSeconds)
+            {
+                retry = false;
+                error = "MiSTer se neozval ani po " + (FastSeconds + SlowSeconds) + " s. " + error;
+            }
+
             if (retry)
             {
-                info.Text += "\nDalší pokus za " + delay + " s.";
-                reconnectTimer.Interval = delay * 1000;
-                reconnectTimer.Start();
-                delay = Math.Min(delay + 1, MaxDelay);
+                info.Text = reason + "\nZkouším se připojit znovu…";
+                WaitForAttempt();
             }
+            else
+            {
+                lost.Reset();
+                info.Text = error ?? "";
+            }
+
             ShowState();
             if (error != null && !retry)
             {
                 hostBox.Focus();
                 hostBox.SelectAll();
             }
+        }
+
+        bool FastPhase { get { return lost.Elapsed.TotalSeconds < FastSeconds; } }
+
+        void WaitForAttempt()
+        {
+            long rest = (FastPhase ? FastPeriod : SlowPeriod) - attempt.ElapsedMilliseconds;
+            waiting = true;
+            reconnectTimer.Interval = (int)Math.Max(1, rest);
+            reconnectTimer.Start();
+        }
+
+        async void TryAgain()
+        {
+            reconnectTimer.Stop();
+            attempt.Restart();
+
+            // Starting ssh is slow, so at first only ask the last known address. The later
+            // attempts use ssh directly, which also finds a MiSTer with a new address.
+            if (FastPhase && address != null)
+            {
+                bool up = await Link.Probe(address, FastPeriod);
+                if (!waiting) return; // cancelled meanwhile
+                if (!up)
+                {
+                    WaitForAttempt();
+                    return;
+                }
+            }
+
+            waiting = false;
+            OpenLink(true);
         }
 
         /// <summary>Runs the action on the UI thread unless the connection has been replaced meanwhile.</summary>

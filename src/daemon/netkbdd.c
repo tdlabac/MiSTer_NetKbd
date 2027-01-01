@@ -23,7 +23,7 @@
 #define DEVICE_PHYS "netkbd/input0"
 
 #define MAX_KEY     256   // codes >= 256 are buttons, not keyboard keys
-#define RELEASE_MS  3000  // client pings every second; silence = connection problem
+#define RELEASE_MS  1000  // client pings every 250 ms; silence = connection problem
 #define EXIT_MS     15000
 
 static int ui = -1;

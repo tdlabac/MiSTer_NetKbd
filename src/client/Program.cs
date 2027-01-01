@@ -18,7 +18,7 @@ namespace NetKbd
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            if (Environment.GetEnvironmentVariable(AskPass.Variable) == "1")
+            if (Environment.GetEnvironmentVariable(AskPass.Variable) != null)
                 return AskPass.Run(args.Length > 0 ? args[0] : "Heslo:");
 
             Application.Run(new MainForm());

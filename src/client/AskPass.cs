@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace NetKbd
@@ -9,10 +10,14 @@ namespace NetKbd
     /// <summary>Dialog started by ssh.exe (SSH_ASKPASS). The answer goes to stdout and is not stored.</summary>
     static class AskPass
     {
+        /// <summary>Holds the name of the event that tells the main program a dialog is open.</summary>
         public const string Variable = "NETKBD_ASKPASS";
 
         public static int Run(string prompt)
         {
+            EventWaitHandle asked;
+            if (EventWaitHandle.TryOpenExisting(Environment.GetEnvironmentVariable(Variable), out asked)) asked.Set();
+
             string answer = prompt.Contains("(yes/no") ? AskHostKey(prompt) : AskPassword(prompt);
             if (answer == null) return 1;
 
