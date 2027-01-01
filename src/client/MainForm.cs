@@ -22,7 +22,15 @@ namespace NetKbd
         readonly Timer focusTimer = new Timer { Interval = 200 };
         readonly KeyCapture capture;
 
+        // After a lost connection: wait 2 s, then 3 s and so on, at most 10 s between attempts.
+        const int FirstDelay = 2, MaxDelay = 10;
+        readonly Timer reconnectTimer = new Timer();
+
         Link link;
+        Settings target;     // what the last click on Connect asked for
+        string note;
+        bool established;    // target has already worked, so its loss is probably temporary
+        int delay;
         bool ready;
         bool hotkey;
 
@@ -39,13 +47,13 @@ namespace NetKbd
                 Caption("Adresa", hostBox), Caption("Uživatel", userBox), Caption("Port", portBox),
                 hostBox, userBox, portBox, button, status, info
             });
-            AcceptButton = button;
 
             Settings settings = Settings.Load();
             hostBox.Text = settings.Host;
             userBox.Text = settings.User;
             portBox.Text = settings.Port;
-            button.Click += delegate { if (link == null) Connect(); else Disconnect(); };
+            button.Click += delegate { if (Busy) Disconnect(); else Connect(); };
+            reconnectTimer.Tick += delegate { reconnectTimer.Stop(); OpenLink(); };
 
             capture = new KeyCapture(
                 delegate(ushort code, bool down) { if (link != null) link.SendKey(code, down); },
@@ -63,6 +71,9 @@ namespace NetKbd
             ShowState();
         }
 
+        /// <summary>Connected, connecting, or waiting for the next attempt.</summary>
+        bool Busy { get { return link != null || reconnectTimer.Enabled; } }
+
         void Connect()
         {
             var settings = new Settings { Host = hostBox.Text.Trim(), User = userBox.Text.Trim(), Port = portBox.Text.Trim() };
@@ -72,19 +83,28 @@ namespace NetKbd
                 info.Text = problem;
                 return;
             }
-            string note = settings.Save() ? "" : "Nastavení nelze uložit, soubor ini je jen pro čtení.";
+            note = settings.Save() ? "" : "Nastavení nelze uložit, soubor ini je jen pro čtení.";
+            info.Text = note;
 
+            target = settings;
+            established = false;
+            delay = FirstDelay;
+            OpenLink();
+        }
+
+        void OpenLink()
+        {
             var l = new Link();
-            l.Ready += delegate { OnUi(l, delegate { ready = true; UpdateCapture(); }); };
+            l.Ready += delegate { OnUi(l, delegate { ready = established = true; delay = FirstDelay; UpdateCapture(); }); };
             l.Latency += delegate(double ms) { OnUi(l, delegate { info.Text = "Odezva sítě: " + ms.ToString("0.0") + " ms\n" + note; }); };
             l.Closed += delegate(string error) { OnUi(l, delegate { Drop(error); }); };
 
-            info.Text = note;
             AllowSetForegroundWindow(-1); // lets the password dialog come to the front
-            try { l.Open(settings); }
+            try { l.Open(target); }
             catch (Win32Exception e)
             {
                 info.Text = "Nelze spustit ssh.exe: " + e.Message;
+                ShowState();
                 return;
             }
             link = l;
@@ -94,18 +114,27 @@ namespace NetKbd
         void Disconnect()
         {
             capture.Stop();
-            link.Close();
+            reconnectTimer.Stop();
+            if (link != null) link.Close();
             Drop(null);
         }
 
         void Drop(string error)
         {
             capture.Stop();
+            bool retry = error != null && established && !link.Rejected;
             link = null;
             ready = false;
             info.Text = error ?? "";
+            if (retry)
+            {
+                info.Text += "\nDalší pokus za " + delay + " s.";
+                reconnectTimer.Interval = delay * 1000;
+                reconnectTimer.Start();
+                delay = Math.Min(delay + 1, MaxDelay);
+            }
             ShowState();
-            if (error != null)
+            if (error != null && !retry)
             {
                 hostBox.Focus();
                 hostBox.SelectAll();
@@ -130,10 +159,16 @@ namespace NetKbd
 
         void ShowState()
         {
-            hostBox.Enabled = userBox.Enabled = portBox.Enabled = link == null;
-            button.Text = link == null ? "Připojit" : "Odpojit";
+            bool busy = Busy;
+            hostBox.Enabled = userBox.Enabled = portBox.Enabled = !busy;
+            button.Text = !busy ? "Připojit" : established ? "Odpojit" : "Zrušit";
 
-            if (link == null) SetStatus("Nepřipojeno", Color.DimGray);
+            // When the connection drops while typing, Enter or Space must not press the button.
+            AcceptButton = busy ? null : button;
+            if (busy) ActiveControl = null;
+
+            if (!busy) SetStatus("Nepřipojeno", Color.DimGray);
+            else if (!ready && established) SetStatus("Spojení ztraceno\n\nčekám na MiSTer…", Color.Firebrick);
             else if (!ready) SetStatus("Připojuji…", Color.DimGray);
             else if (capture.Active) SetStatus("Klávesnice ovládá MiSTer\n\nzpět: " + (hotkey ? "Ctrl+Alt+Home" : "Ctrl+Alt+Home nebo myš"), Color.ForestGreen);
             else SetStatus("Klávesnice ovládá PC\n\n" + (hotkey ? "přepnout: Ctrl+Alt+Home" : "přepnout: klikněte do okna"), Color.DarkOrange);
@@ -169,7 +204,7 @@ namespace NetKbd
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             focusTimer.Stop();
-            if (link != null) Disconnect();
+            if (Busy) Disconnect();
             base.OnFormClosed(e);
         }
 

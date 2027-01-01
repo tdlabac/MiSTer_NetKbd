@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
@@ -15,6 +16,8 @@ namespace NetKbd
     /// </summary>
     sealed class Link
     {
+        const int SilenceMs = 5000;
+
         public static string SshPath = FindSsh();
 
         public event Action Ready;
@@ -28,6 +31,9 @@ namespace NetKbd
         Timer pingTimer;
         string error;
         volatile bool closing;
+
+        /// <summary>The MiSTer was reached but refused the login, so trying again makes no sense.</summary>
+        public bool Rejected { get; private set; }
 
         /// <param name="settings">must be valid, see Settings.Validate</param>
         public void Open(Settings settings)
@@ -99,11 +105,7 @@ namespace NetKbd
             }
             catch (IOException) { } // ssh ended, ReadLoop reports it
 
-            if (closing && !ssh.WaitForExit(2000))
-            {
-                try { ssh.Kill(); }
-                catch (InvalidOperationException) { }
-            }
+            if (closing && !ssh.WaitForExit(2000)) Kill();
         }
 
         void ReadLoop()
@@ -141,6 +143,7 @@ namespace NetKbd
             while ((line = ssh.StandardError.ReadLine()) != null)
             {
                 if (line.Trim().Length > 0) error = DecodeOctal(line.Trim());
+                if (line.Contains("Permission denied") || line.Contains("Host key verification failed")) Rejected = true;
             }
         }
 
@@ -153,8 +156,22 @@ namespace NetKbd
 
         void SendPing(object state)
         {
+            // A restarted MiSTer does not say goodbye; this is much faster than waiting for TCP.
+            if (ping.ElapsedMilliseconds > SilenceMs)
+            {
+                error = "MiSTer přestal odpovídat.";
+                Kill();
+                return;
+            }
             if (!ping.IsRunning) ping.Restart(); // otherwise the previous answer is still on the way
             Send('P', 0, 0);
+        }
+
+        void Kill()
+        {
+            try { ssh.Kill(); }
+            catch (InvalidOperationException) { } // already ended
+            catch (Win32Exception) { }            // just ending
         }
 
         static void Raise(Action handler)
