@@ -37,7 +37,7 @@ konzoli. Software MiSTeru není potřeba nijak upravovat.
 připojení se nahraje do `/tmp` a po skončení spojení se smaže.
 
 **Klávesy se nezaseknou.** Všechny se uvolní, když okno přestane být aktivní, při
-odpojení a asi po 3 sekundách bez spojení s počítačem.
+odpojení a asi po sekundě bez spojení s počítačem.
 
 ## Použití
 
@@ -57,11 +57,13 @@ nebo mimo něj.
 ### Restart MiSTeru
 
 Když se přeruší fungující spojení, například při restartu MiSTeru po nahrání
-nového firmwaru, program se zkouší připojit znovu, dokud se to nepovede nebo
-dokud nekliknete na **Odpojit**. Před prvním pokusem čeká 2 sekundy a před každým
-dalším o sekundu déle, nejvýš 10 sekund. Klávesnice zatím patří počítači.
+nového firmwaru, program to pozná asi do sekundy a zkouší se připojit znovu:
+prvních 15 sekund každých 300 ms, potom minutu každou sekundu. Klávesnice zatím
+patří počítači a počítač to nezpomaluje.
 
-Pokusy skončí, pokud MiSTer odmítne přihlášení nebo se změní jeho SSH klíč.
+Pokud se MiSTer do té doby neobjeví, program se odpojí a zobrazí tlačítko
+**Připojit**. Pokusy skončí také po kliknutí na **Odpojit**, když MiSTer odmítne
+přihlášení nebo když se změní jeho SSH klíč.
 
 ### Nastavení
 

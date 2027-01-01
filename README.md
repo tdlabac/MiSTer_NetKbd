@@ -39,7 +39,7 @@ the Linux console. No change to MiSTer's software is needed.
 connection ends.
 
 **Keys do not get stuck.** All keys are released when the window loses focus,
-when you disconnect, and after about 3 seconds without contact with the PC.
+when you disconnect, and after about a second without contact with the PC.
 
 ## Usage
 
@@ -60,12 +60,14 @@ click into the window or outside of it.
 ### Restarting the MiSTer
 
 If a working connection is lost, for example because the MiSTer restarts after a
-firmware update, the program keeps trying to connect again until it succeeds or
-you click *Odpojit* (Disconnect). It waits 2 seconds before the first attempt
-and a second longer before each next one, up to 10 seconds. Meanwhile the
-keyboard belongs to the PC.
+firmware update, the program notices within about a second and tries to connect
+again: every 300 ms for the first 15 seconds, then every second for one minute.
+Meanwhile the keyboard belongs to the PC and the computer is not slowed down.
 
-It stops trying if the MiSTer refuses the login or its SSH identity has changed.
+If the MiSTer does not come back in that time, the program disconnects and shows
+the *Připojit* (Connect) button. It also stops when you click *Odpojit*
+(Disconnect), when the MiSTer refuses the login, or when its SSH identity has
+changed.
 
 ### Settings
 
