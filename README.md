@@ -51,10 +51,21 @@ click *Připojit* (Connect). The user interface is in Czech.
 |---|---|
 | green | keys go to the MiSTer |
 | orange | connected, keys stay in the PC |
+| red | connection lost, waiting for the MiSTer |
 | grey | not connected |
 
 **Ctrl+Alt+Home** switches the keyboard to the MiSTer and back. You can also
 click into the window or outside of it.
+
+### Restarting the MiSTer
+
+If a working connection is lost, for example because the MiSTer restarts after a
+firmware update, the program keeps trying to connect again until it succeeds or
+you click *Odpojit* (Disconnect). It waits 2 seconds before the first attempt
+and a second longer before each next one, up to 10 seconds. Meanwhile the
+keyboard belongs to the PC.
+
+It stops trying if the MiSTer refuses the login or its SSH identity has changed.
 
 ### Settings
 

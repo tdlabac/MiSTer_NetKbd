@@ -48,10 +48,20 @@ Pokud se to nepovede, vyplňte adresu, uživatele a port a klikněte na **Připo
 |---|---|
 | zelená | klávesy jdou do MiSTeru |
 | oranžová | připojeno, klávesy zůstávají v PC |
+| červená | spojení ztraceno, čeká se na MiSTer |
 | šedá | nepřipojeno |
 
 **Ctrl+Alt+Home** přepíná klávesnici do MiSTeru a zpět. Lze také kliknout do okna
 nebo mimo něj.
+
+### Restart MiSTeru
+
+Když se přeruší fungující spojení, například při restartu MiSTeru po nahrání
+nového firmwaru, program se zkouší připojit znovu, dokud se to nepovede nebo
+dokud nekliknete na **Odpojit**. Před prvním pokusem čeká 2 sekundy a před každým
+dalším o sekundu déle, nejvýš 10 sekund. Klávesnice zatím patří počítači.
+
+Pokusy skončí, pokud MiSTer odmítne přihlášení nebo se změní jeho SSH klíč.
 
 ### Nastavení
 
