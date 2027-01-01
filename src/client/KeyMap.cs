@@ -29,6 +29,7 @@ namespace NetKbd
             { 0x2E, 114 }, // Volume down
             { 0x30, 115 }, // Volume up
             { 0x35, 98 },  // Keypad /
+            { 0x36, 54 },  // Right Shift (the hook reports it as extended, although the keyboard does not)
             { 0x37, 99 },  // PrintScreen
             { 0x38, 100 }, // Right Alt
             { 0x45, 69 },  // NumLock
